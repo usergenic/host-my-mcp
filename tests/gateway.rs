@@ -961,3 +961,53 @@ async fn static_service_token_authenticates_without_oauth() {
         "wrong token must fail"
     );
 }
+
+#[tokio::test]
+async fn responses_carry_no_empty_sse_priming_event() {
+    let gw = start_gateway(no_auth_config).await;
+    let http = reqwest::Client::new();
+    let url = gw.url("/echo");
+    let post = |session: Option<&str>, body: Value| {
+        let mut req = http
+            .post(&url)
+            .header("accept", "application/json, text/event-stream")
+            .json(&body);
+        if let Some(id) = session {
+            req = req.header("mcp-session-id", id);
+        }
+        req.send()
+    };
+
+    let init = post(
+        None,
+        json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"t","version":"0"}}}),
+    )
+    .await
+    .unwrap();
+    let session = header(&init, "mcp-session-id").expect("session id");
+    let init = init.text().await.unwrap();
+
+    post(
+        Some(&session),
+        json!({"jsonrpc":"2.0","method":"notifications/initialized"}),
+    )
+    .await
+    .unwrap();
+    let list = post(
+        Some(&session),
+        json!({"jsonrpc":"2.0","id":2,"method":"tools/list"}),
+    )
+    .await
+    .unwrap()
+    .text()
+    .await
+    .unwrap();
+
+    for body in [init, list] {
+        assert!(body.contains("\"result\""), "no result: {body:?}");
+        assert!(
+            !body.lines().any(|l| l.trim_end() == "data:"),
+            "empty priming event: {body:?}"
+        );
+    }
+}
