@@ -179,8 +179,11 @@ pub async fn build_app(config: Config) -> anyhow::Result<App> {
             shared_backend: backend,
         });
 
-        let mut http_cfg =
-            StreamableHttpServerConfig::default().with_cancellation_token(cancel.child_token());
+        // Some clients (Gemini's custom MCP connector) fail on the empty-`data:`
+        // SSE priming event, so it is disabled here and on the session manager.
+        let mut http_cfg = StreamableHttpServerConfig::default()
+            .with_cancellation_token(cancel.child_token())
+            .with_sse_retry(None);
         http_cfg = if disable_host_check {
             http_cfg.disable_allowed_hosts()
         } else {
@@ -207,6 +210,9 @@ pub async fn build_app(config: Config) -> anyhow::Result<App> {
         // 3600, reset on every message) raises it, and `0` disables the idle
         // timeout entirely.
         let mut session_manager = LocalSessionManager::default();
+        // Request streams after `initialize` are primed by this separate setting
+        // (modelcontextprotocol/rust-sdk#1492).
+        session_manager.session_config.sse_retry = None;
         session_manager.session_config.keep_alive = match config.session.keep_alive_secs {
             0 => None,
             secs => Some(Duration::from_secs(secs)),
