@@ -6,6 +6,8 @@ All notable changes to `host-my-mcp` are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-12-21
+
 ### Fixed
 - **Gemini's custom MCP connector can get through the handshake.** Streamable
   HTTP responses no longer begin with an empty-`data:` SSE priming event, which
